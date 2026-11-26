@@ -204,8 +204,20 @@ static void handle_remote_command(const char *cmd)
         } else {
             ble_ripple_notify_text("{\"error\":\"invalid_min_voltage\",\"hint\":\"range 2.80 to 3.90V\"}\n");
         }
+    } else if (strcasecmp(cmd, "sensors") == 0) {
+        ripple_sensor_diag_t diag = {0};
+        imu_sensor_get_diag(&diag);
+        char buf[192];
+        snprintf(buf, sizeof(buf),
+                 "{\"imu_ok\":%s,\"qmi_addr\":\"0x%02X\",\"bmp_ok\":%s,\"bmp_addr\":\"0x%02X\",\"bmp_id\":\"0x%02X\",\"hum_ok\":%s,\"temp\":%.1f,\"press_hpa\":%.2f,\"hum\":%.1f}\n",
+                 diag.imu_ready ? "true" : "false", diag.qmi_addr,
+                 diag.bmp_ready ? "true" : "false", diag.bmp_addr, diag.bmp_chip_id,
+                 diag.humidity_supported ? "true" : "false",
+                 diag.temperature_c, diag.pressure_hpa, diag.humidity_pct);
+        printf("%s", buf);
+        ble_ripple_notify_text(buf);
     } else if (strcasecmp(cmd, "help") == 0) {
-        ble_ripple_notify_text("{\"cmds\":[\"status\",\"battery\",\"bat_min <val>\",\"sleep\",\"sens <val>\",\"test_alert\",\"rearm\",\"calibrate\",\"stream on/off\",\"log on/off\",\"ota info\",\"reboot\",\"rollback\"]}\n");
+        ble_ripple_notify_text("{\"cmds\":[\"status\",\"sensors\",\"battery\",\"bat_min <val>\",\"sleep\",\"sens <val>\",\"test_alert\",\"rearm\",\"calibrate\",\"stream on/off\",\"log on/off\",\"ota info\",\"reboot\",\"rollback\"]}\n");
     } else {
         ble_ripple_notify_text("{\"error\":\"unknown_cmd\",\"hint\":\"send help\"}\n");
     }
@@ -251,7 +263,7 @@ void app_main(void)
     // 6. Inicializa algoritmo detector de quedas/oscilação (limiar inicial = 0.22)
     wave_detector_init(0.22f);
 
-    // 7. Inicializa Bluetooth Dual-Mode (Pop-up FastPair/Apple + GATT NUS + OTA Service)
+    // 7. Inicializa Bluetooth Dual-Mode (Beacon BLE + GATT NUS + OTA Service)
     ESP_ERROR_CHECK(ble_ripple_init(handle_remote_command));
 
     // 7. Loop principal de amostragem a 50 Hz (20 ms)

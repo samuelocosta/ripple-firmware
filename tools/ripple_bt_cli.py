@@ -849,7 +849,7 @@ Available commands in interactive mode (Ripple Shell):
   set-bat-min <volts> - Configure safe cutoff voltage (e.g. set-bat-min 3.20)
   status              - Show full buoy state (IMU, wave detector, alerts, battery)
   sens <value>        - Adjust fall detection sensitivity threshold (e.g. sens 0.22)
-  test_alert / alert  - Trigger simulated fall alert (LEDs + emergency BLE pop-up)
+  test_alert / alert  - Trigger simulated fall alert (LEDs + emergency BLE beacon)
   rearm / reset       - Rearm buoy back to safe monitoring state
   calibrate / cal     - Start in-water calm baseline calibration
   sleep               - Put buoy into ultra-low-power Deep Sleep

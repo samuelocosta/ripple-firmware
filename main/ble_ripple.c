@@ -27,7 +27,6 @@ static uint16_t s_ota_ctrl_attr_handle = 0;
 static volatile bool s_is_connected = false;
 static volatile bool s_alert_active = false;
 static volatile bool s_stream_enabled = false;
-static uint8_t s_adv_slot = 0;
 static char s_last_tx_buf[192] = "{\"state\":\"BOOT\"}";
 static char s_last_ota_ctrl_buf[128] = "{\"status\":\"idle\"}";
 static ripple_cmd_handler_t s_cmd_cb = NULL;
@@ -67,32 +66,7 @@ static const ble_uuid128_t kOtaDataUuid =
     BLE_UUID128_INIT(0x00, 0xff, 0x66, 0xd2, 0x67, 0x9e, 0xe0, 0xb5,
                      0x4a, 0x42, 0x50, 0x38, 0x03, 0x00, 0x14, 0x80);
 
-/* --- Payloads Raw BLE Advertisement para Pop-up Nativo Sem App --- */
-
-// Slot 0: Apple Continuity Proximity Pairing (Company ID 0x004C, Type 0x07)
-static const uint8_t kAppleProximityAdv[] = {
-    0x1E, 0xFF, 0x4C, 0x00, 0x07, 0x19, 0x07, 0x0E,
-    0x20, 0x75, 0xAA, 0x30, 0x01, 0x00, 0x00, 0x45,
-    0x12, 0x12, 0x12, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-};
-
-// Slot 1: Google Fast Pair Service (UUID 0xFE2C)
-static const uint8_t kGoogleFastPairAdv[] = {
-    0x02, 0x01, 0x06,
-    0x03, 0x03, 0x2C, 0xFE,
-    0x06, 0x16, 0x2C, 0xFE, 0xCD, 0x82, 0x56,
-    0x02, 0x0A, 0x09
-};
-
-// Slot 2: Samsung Galaxy Buds Proximity Pairing (Company ID 0x0075)
-static const uint8_t kSamsungGalaxyAdv[] = {
-    0x13, 0xFF, 0x75, 0x00, 0x01, 0x00, 0x02, 0x00,
-    0x01, 0x01, 0xFF, 0x00, 0x00, 0x41, 0x6E, 0x64,
-    0x72, 0x6F, 0x69, 0x64
-};
-
-static void start_advertising_slot(uint8_t slot);
+static void start_advertising(void);
 
 static int gatt_nus_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                               struct ble_gatt_access_ctxt *ctxt, void *arg)
@@ -317,7 +291,7 @@ static int ble_gap_event_cb(struct ble_gap_event *event, void *arg)
             } else {
                 s_is_connected = false;
                 led_indicator_set_ble_connected(false);
-                start_advertising_slot(0);
+                start_advertising();
             }
             break;
 
@@ -333,11 +307,11 @@ static int ble_gap_event_cb(struct ble_gap_event *event, void *arg)
             s_is_connected = false;
             s_stream_enabled = false;
             led_indicator_set_ble_connected(false);
-            start_advertising_slot(0);
+            start_advertising();
             break;
 
         case BLE_GAP_EVENT_ADV_COMPLETE:
-            start_advertising_slot(s_adv_slot);
+            start_advertising();
             break;
 
         case BLE_GAP_EVENT_MTU:
@@ -351,7 +325,7 @@ static int ble_gap_event_cb(struct ble_gap_event *event, void *arg)
     return 0;
 }
 
-static void start_advertising_slot(uint8_t slot)
+static void start_advertising(void)
 {
     if (!ble_hs_synced()) {
         return;
@@ -361,95 +335,38 @@ static void start_advertising_slot(uint8_t slot)
         ble_gap_adv_stop();
     }
 
+    const bool alert = s_alert_active;
+
     struct ble_gap_adv_params adv_params = {0};
     adv_params.disc_mode = BLE_GAP_DISC_MODE_GEN;
+    adv_params.conn_mode = s_is_connected ? BLE_GAP_CONN_MODE_NON : BLE_GAP_CONN_MODE_UND;
+    adv_params.itvl_min = alert ? 0x0030 : 0x00A0; // 30 ms em alerta, 100 ms normal
+    adv_params.itvl_max = alert ? 0x0050 : 0x0140; // 50 ms em alerta, 200 ms normal
 
-    if (!s_alert_active) {
-        // Modo Normal (MONITORING): Anuncia "Ripple-Buoy" + UUID NUS no Scan Response
-        adv_params.conn_mode = s_is_connected ? BLE_GAP_CONN_MODE_NON : BLE_GAP_CONN_MODE_UND;
-        adv_params.itvl_min = 0x00A0; // 100 ms
-        adv_params.itvl_max = 0x0140; // 200 ms
+    struct ble_hs_adv_fields fields = {0};
+    fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
+    const char *name = alert ? "RIPPLE: QUEDA NA PISCINA!" : "Ripple-Buoy";
+    fields.name = (uint8_t *)name;
+    fields.name_len = strlen(name);
+    fields.name_is_complete = 1;
 
-        struct ble_hs_adv_fields fields = {0};
-        fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
-        const char *name = "Ripple-Buoy";
-        fields.name = (uint8_t *)name;
-        fields.name_len = strlen(name);
-        fields.name_is_complete = 1;
+    uint8_t mfg_data[] = {0xFF, 0xFF, 'R', 'P', 'L', alert ? 0x01 : 0x00};
+    struct ble_hs_adv_fields rsp_fields = {0};
+    rsp_fields.uuids128 = (ble_uuid128_t *)&kNusSvcUuid;
+    rsp_fields.num_uuids128 = 1;
+    rsp_fields.uuids128_is_complete = 1;
 
-        uint8_t mfg_ok[] = {0xFF, 0xFF, 'R', 'P', 'L', 0x00};
-        fields.mfg_data = mfg_ok;
-        fields.mfg_data_len = sizeof(mfg_ok);
-        ble_gap_adv_set_fields(&fields);
-
-        struct ble_hs_adv_fields rsp_fields = {0};
-        rsp_fields.uuids128 = (ble_uuid128_t *)&kNusSvcUuid;
-        rsp_fields.num_uuids128 = 1;
-        rsp_fields.uuids128_is_complete = 1;
-        ble_gap_adv_rsp_set_fields(&rsp_fields);
-
-        ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &adv_params, ble_gap_event_cb, NULL);
-        return;
-    }
-
-    // Modo Emergência (FALL_ALERT): Ciclo rápido de pop-ups
-    adv_params.itvl_min = 0x0030; // 30 ms
-    adv_params.itvl_max = 0x0050; // 50 ms
-
-    if (slot == 0) {
-        adv_params.conn_mode = BLE_GAP_CONN_MODE_NON;
-        ble_gap_adv_set_data(kGoogleFastPairAdv, sizeof(kGoogleFastPairAdv));
-        ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &adv_params, ble_gap_event_cb, NULL);
-    } else if (slot == 1) {
-        adv_params.conn_mode = BLE_GAP_CONN_MODE_NON;
-        ble_gap_adv_set_data(kSamsungGalaxyAdv, sizeof(kSamsungGalaxyAdv));
-        ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &adv_params, ble_gap_event_cb, NULL);
-    } else if (slot == 2) {
-        adv_params.conn_mode = BLE_GAP_CONN_MODE_NON;
-        ble_gap_adv_set_data(kAppleProximityAdv, sizeof(kAppleProximityAdv));
-        ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &adv_params, ble_gap_event_cb, NULL);
+    if (!alert) {
+        fields.mfg_data = mfg_data;
+        fields.mfg_data_len = sizeof(mfg_data);
     } else {
-        adv_params.conn_mode = s_is_connected ? BLE_GAP_CONN_MODE_NON : BLE_GAP_CONN_MODE_UND;
-
-        struct ble_hs_adv_fields fields = {0};
-        fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
-        const char *alert_name = "RIPPLE: QUEDA NA PISCINA!";
-        fields.name = (uint8_t *)alert_name;
-        fields.name_len = strlen(alert_name);
-        fields.name_is_complete = 1;
-        ble_gap_adv_set_fields(&fields);
-
-        struct ble_hs_adv_fields rsp_fields = {0};
-        rsp_fields.uuids128 = (ble_uuid128_t *)&kNusSvcUuid;
-        rsp_fields.num_uuids128 = 1;
-        rsp_fields.uuids128_is_complete = 1;
-        ble_gap_adv_rsp_set_fields(&rsp_fields);
-
-        ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &adv_params, ble_gap_event_cb, NULL);
+        rsp_fields.mfg_data = mfg_data;
+        rsp_fields.mfg_data_len = sizeof(mfg_data);
     }
-}
 
-static void ble_adv_rotator_task(void *arg)
-{
-    (void)arg;
-    bool prev_alert = false;
-
-    while (true) {
-        bool alert = s_alert_active;
-        if (alert) {
-            s_adv_slot = (s_adv_slot + 1) % 4;
-            start_advertising_slot(s_adv_slot);
-            prev_alert = true;
-            vTaskDelay(pdMS_TO_TICKS(1200));
-        } else {
-            if (prev_alert) {
-                s_adv_slot = 0;
-                start_advertising_slot(0);
-                prev_alert = false;
-            }
-            vTaskDelay(pdMS_TO_TICKS(200));
-        }
-    }
+    ble_gap_adv_set_fields(&fields);
+    ble_gap_adv_rsp_set_fields(&rsp_fields);
+    ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &adv_params, ble_gap_event_cb, NULL);
 }
 
 static void ble_on_sync(void)
@@ -468,7 +385,7 @@ static void ble_on_sync(void)
     ESP_LOGI(TAG, "NimBLE sincronizado! MAC BLE: %02X:%02X:%02X:%02X:%02X:%02X",
              addr_val[5], addr_val[4], addr_val[3], addr_val[2], addr_val[1], addr_val[0]);
 
-    start_advertising_slot(0);
+    start_advertising();
 }
 
 static void ble_host_task(void *param)
@@ -509,14 +426,17 @@ esp_err_t ble_ripple_init(ripple_cmd_handler_t cmd_cb)
     ble_svc_gap_device_name_set("Ripple-Buoy");
 
     nimble_port_freertos_init(ble_host_task);
-    xTaskCreate(ble_adv_rotator_task, "ble_adv_rot", 3072, NULL, 4, NULL);
 
     return ESP_OK;
 }
 
 void ble_ripple_set_alert_mode(bool alert_active)
 {
+    if (s_alert_active == alert_active) {
+        return;
+    }
     s_alert_active = alert_active;
+    start_advertising();
 }
 
 esp_err_t ble_ripple_notify_text(const char *text)

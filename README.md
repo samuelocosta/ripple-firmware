@@ -4,7 +4,7 @@
   <img src="asset/ripple-banner.png" alt="Ripple — Smart Pool Fall Detection Buoy" width="100%">
 </p>
 
-> **Boia inteligente de segurança para piscinas com detecção inercial de quedas, alertas de emergência nativos sem aplicativo via BLE Pop-ups, console sem fio e atualização de firmware Over-The-Air (BLE OTA).**
+> **Boia inteligente de segurança para piscinas com detecção inercial de quedas, alertas de emergência via BLE, console sem fio e atualização de firmware Over-The-Air (BLE OTA).**
 
 ---
 
@@ -15,7 +15,7 @@ O **Ripple** e um dispositivo embarcado autônomo projetado para monitorar a sup
 ### Caracteristicas Principais
 - **Design 100% Selado:** Opera hermeticamente fechado, alimentado por bateria LiPo, sem conectores externos ou botoes acessiveis apos o fechamento.
 - **Deteccao Inercial de Ondas:** IMU de 6 eixos (acelerometro e giroscopio) monitorando oscilacoes bruscas de aceleracao e velocidade angular na agua.
-- **Alertas Nativos Sem Aplicativo:** Multiplexacao de pacotes *Raw BLE Advertisement* simulando protocolos de proximidade (Apple Continuity, Google Fast Pair e Samsung Galaxy) para acionar notificacoes e pop-ups diretamente em smartphones proximos.
+- **Alertas de Emergência via BLE:** Transmissão de beacon BLE de alta frequência (`RIPPLE: QUEDA NA PISCINA!`) e notificações GATT em tempo real para o aplicativo e console conectado.
 - **Monitoramento e Protecao de Bateria:** Leitura em tempo real calibrada via ADC1 com suporte a tensao minima segura configuravel via NVS. Corte automatico para modo *Deep Sleep* ao atingir 0% para protecao quimica da celula LiPo.
 - **Atualizacao e Manutencao Sem Fios:** Firmware atualizavel via BLE OTA em alta velocidade (~5s) e console de telemetria/logs sem fio via Nordic UART Service (NUS).
 

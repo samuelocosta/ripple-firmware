@@ -16,6 +16,8 @@ static i2c_dev_t s_qmi_dev = {0};
 static bmp280_t s_bmp_dev = {0};
 static bool s_imu_ready = false;
 static bool s_bmp_ready = false;
+static uint8_t s_qmi_addr = 0;
+static uint8_t s_bmp_addr = 0;
 static bool s_humidity_supported = false;
 static float s_last_temp_c = 25.0f;
 static float s_last_press_hpa = 1013.25f;
@@ -108,6 +110,7 @@ esp_err_t imu_sensor_init(void)
     for (size_t i = 0; i < sizeof(qmi_addrs); i++) {
         if (try_init_qmi8658(qmi_addrs[i], BOARD_I2C_SDA_GPIO, BOARD_I2C_SCL_GPIO)) {
             s_imu_ready = true;
+            s_qmi_addr = qmi_addrs[i];
             break;
         }
     }
@@ -118,9 +121,12 @@ esp_err_t imu_sensor_init(void)
     }
 
     // 4. Inicializa o BMP280 (0x77 ou 0x76)
-    if (try_init_bmp280(BOARD_BMP280_I2C_ADDR_PRIMARY, BOARD_I2C_SDA_GPIO, BOARD_I2C_SCL_GPIO) ||
-        try_init_bmp280(BOARD_BMP280_I2C_ADDR_ALT, BOARD_I2C_SDA_GPIO, BOARD_I2C_SCL_GPIO)) {
+    if (try_init_bmp280(BOARD_BMP280_I2C_ADDR_PRIMARY, BOARD_I2C_SDA_GPIO, BOARD_I2C_SCL_GPIO)) {
         s_bmp_ready = true;
+        s_bmp_addr = BOARD_BMP280_I2C_ADDR_PRIMARY;
+    } else if (try_init_bmp280(BOARD_BMP280_I2C_ADDR_ALT, BOARD_I2C_SDA_GPIO, BOARD_I2C_SCL_GPIO)) {
+        s_bmp_ready = true;
+        s_bmp_addr = BOARD_BMP280_I2C_ADDR_ALT;
     } else {
         ESP_LOGW(TAG, "BMP280 nao encontrado em 0x77/0x76 (continuando apenas com QMI8658C)");
     }
@@ -182,4 +188,20 @@ esp_err_t imu_sensor_read(ripple_sensor_sample_t *out, bool read_env)
 bool imu_sensor_is_ready(void)
 {
     return s_imu_ready;
+}
+
+void imu_sensor_get_diag(ripple_sensor_diag_t *out)
+{
+    if (!out) {
+        return;
+    }
+    out->imu_ready = s_imu_ready;
+    out->qmi_addr = s_qmi_addr;
+    out->bmp_ready = s_bmp_ready;
+    out->bmp_addr = s_bmp_addr;
+    out->bmp_chip_id = s_bmp_ready ? s_bmp_dev.id : 0;
+    out->humidity_supported = s_humidity_supported;
+    out->temperature_c = s_last_temp_c;
+    out->pressure_hpa = s_last_press_hpa;
+    out->humidity_pct = s_last_humidity_pct;
 }

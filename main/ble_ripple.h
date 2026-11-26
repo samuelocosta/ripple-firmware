@@ -31,7 +31,7 @@ esp_err_t ble_ripple_init(ripple_cmd_handler_t cmd_cb);
 
 /**
  * @brief Atualiza o modo de anúncio BLE conforme o estado da boia
- *        (MONITORING = Beacon normal; FALL_ALERT = Multiplexação Apple/FastPair/Emergency).
+ *        (MONITORING = Beacon normal; FALL_ALERT = Beacon de emergência de alta frequência).
  */
 void ble_ripple_set_alert_mode(bool alert_active);
 

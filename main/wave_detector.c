@@ -7,7 +7,7 @@
 static const char *TAG = "WAVE_DET";
 
 #define CALIBRATION_DURATION_MS     3000U   // 3s de calibração inicial na água
-#define MIN_ALERT_DURATION_MS       15000U  // 15s mínimos de disparo BLE Pop-up
+#define MIN_ALERT_DURATION_MS       15000U  // 15s mínimos de disparo de alerta BLE
 #define CALM_WATER_REARM_MS         3000U   // 3s de água calma para auto-rearme
 #define WINDOW_SIZE_SAMPLES         25      // Janela de 0.5s @ 50Hz
 #define HITS_REQUIRED_FOR_ALERT     3       // Mínimo de amostras acima do limiar na janela

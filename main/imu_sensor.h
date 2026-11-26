@@ -41,6 +41,23 @@ esp_err_t imu_sensor_read(ripple_sensor_sample_t *out, bool read_env);
  */
 bool imu_sensor_is_ready(void);
 
+typedef struct {
+    bool imu_ready;
+    uint8_t qmi_addr;
+    bool bmp_ready;
+    uint8_t bmp_addr;
+    uint8_t bmp_chip_id;
+    bool humidity_supported;
+    float temperature_c;
+    float pressure_hpa;
+    float humidity_pct;
+} ripple_sensor_diag_t;
+
+/**
+ * @brief Retorna diagnóstico detalhado dos sensores I2C detectados (endereços e chip IDs).
+ */
+void imu_sensor_get_diag(ripple_sensor_diag_t *out);
+
 #ifdef __cplusplus
 }
 #endif
